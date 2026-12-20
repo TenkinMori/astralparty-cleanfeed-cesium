@@ -13,3 +13,5 @@ viewer.html
 config.json
 references/
 .env*
+AstralParty_Capture.exe
+Direct/*.obj
