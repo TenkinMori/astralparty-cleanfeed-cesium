@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.vscode/
+__pycache__/
+*.user
+*.dll
+*.pdb
+*.log
+*.zip
+*.jpg
+viewer.html
+config.json
+references/
+.env*
