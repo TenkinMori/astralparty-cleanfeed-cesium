@@ -11,7 +11,7 @@ using FairyGUI;
 using UI;
 using Object=UnityEngine.Object;
 
-[assembly: ModManifest("吉星派对 · 独立直播画面","0.9.1","TenkinMori","通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。",
+[assembly: ModManifest("吉星派对 · 独立直播画面","0.9.2","TenkinMori","通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。",
  Permissions=ModPermission.ReadGameState|ModPermission.FileWrite|ModPermission.Camera|ModPermission.Network,
  SdkVersion="4.1.11",Platforms=ModPlatform.Windows)]
 namespace AstralCleanFeed
@@ -23,7 +23,7 @@ namespace AstralCleanFeed
     public sealed class FeedMod : ModBase
     {
         public override string Name=>"吉星派对 · 独立直播画面";
-        public override string Version=>"0.9.1";
+        public override string Version=>"0.9.2";
         public override string Author=>"TenkinMori";
         public override string Description=>"通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。";
         private LocalFeed feed;
@@ -163,14 +163,14 @@ namespace AstralCleanFeed
 
         private void StartDirect()
         {
-            var path=System.IO.Path.Combine(SdkPath.GetModDirectory("AstralCleanFeed"),"Direct.exe");
-            if(!System.IO.File.Exists(path)){Log.Warn("未找到同目录 Direct.exe，保留浏览器模式");return;}
+            var path=System.IO.Path.Combine(SdkPath.GetModDirectory("AstralCleanFeed"),"AstralParty_Capture.exe");
+            if(!System.IO.File.Exists(path)){Log.Warn("未找到同目录 AstralParty_Capture.exe，保留浏览器模式");return;}
             // The Windows player retains Unity's file URI handler.
             // Only the bundled companion is eligible, never a URL from config.
             var file=new Uri(System.IO.Path.GetFullPath(path));
             if(!file.IsFile || file.IsUnc)return;
             UnityEngine.Application.OpenURL(file.AbsoluteUri);
-            Log.Info("已请求系统打开配套 Direct.exe");
+            Log.Info("已请求系统打开配套 AstralParty_Capture.exe");
         }
 
         public override void OnLateUpdate()

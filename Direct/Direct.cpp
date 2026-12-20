@@ -142,7 +142,7 @@ int wmain(int argc,wchar_t** argv){
  bench=argc>2 && !wcscmp(argv[2],L"--bench");
  fs::path file=argc>1?fs::path(argv[1]):fs::path(argv[0]).parent_path()/L"viewer.html";
  if(argc==1&&!fs::exists(file))file=L"D:/steam/steamapps/common/Astral Party/8vJXn6CN/AstralParty_ModLoader/mods/AstralCleanFeed/viewer.html";
- if(FindWindowW(L"AstralDirect",L"Astral Clean Feed Direct"))return 5;
+ if(FindWindowW(L"AstralDirect",L"AstralParty Capture"))return 5;
  WSADATA wd;if(WSAStartup(MAKEWORD(2,2),&wd))return 2;
  if(!bench){
   SetProcessDPIAware();
@@ -152,7 +152,7 @@ int wmain(int argc,wchar_t** argv){
   if(!owner)return 4;
   // OBS skips SW_HIDE and tool windows. Keep only the owner hidden.
   window=CreateWindowExW(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE,
-   wc.lpszClassName,L"Astral Clean Feed Direct",WS_POPUP,0,0,1280,720,owner,nullptr,wc.hInstance,nullptr);
+   wc.lpszClassName,L"AstralParty Capture",WS_POPUP,0,0,1280,720,owner,nullptr,wc.hInstance,nullptr);
   if(!window||!SetLayeredWindowAttributes(window,0,0,LWA_ALPHA))return 4;
   RegisterHotKey(window,42,MOD_CONTROL|MOD_ALT|MOD_NOREPEAT,VK_F9);
   SetWindowPos(window,HWND_BOTTOM,0,0,1280,720,SWP_NOACTIVATE|SWP_SHOWWINDOW);
