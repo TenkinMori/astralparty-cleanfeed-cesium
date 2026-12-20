@@ -11,7 +11,7 @@ using FairyGUI;
 using UI;
 using Object=UnityEngine.Object;
 
-[assembly: ModManifest("吉星派对 · 独立直播画面","0.9.0","TenkinMori","通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。",
+[assembly: ModManifest("吉星派对 · 独立直播画面","0.9.1","TenkinMori","通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。",
  Permissions=ModPermission.ReadGameState|ModPermission.FileWrite|ModPermission.Camera|ModPermission.Network,
  SdkVersion="4.1.11",Platforms=ModPlatform.Windows)]
 namespace AstralCleanFeed
@@ -23,10 +23,11 @@ namespace AstralCleanFeed
     public sealed class FeedMod : ModBase
     {
         public override string Name=>"吉星派对 · 独立直播画面";
-        public override string Version=>"0.9.0";
+        public override string Version=>"0.9.1";
         public override string Author=>"TenkinMori";
         public override string Description=>"通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。";
         private LocalFeed feed;
+        private bool launchDirect;
         private bool rgb565,asyncMode,flipY,confirmed;
         private int generation,pending,submitted,delivered;
         private float oldest;
@@ -58,6 +59,7 @@ namespace AstralCleanFeed
         {
             try
             {
+                Config.SetDefault("autoStartDirect",false);
                 Config.SetDefault("webGLStream",true);
                 Config.SetDefault("asyncReadback",true);
                 Config.SetDefault("flipY",false);
@@ -91,6 +93,7 @@ namespace AstralCleanFeed
                 feed.Start(asyncMode && Config.GetBool("webGLStream",true),fps);
                 RenderPipelineManager.beginCameraRendering+=Before;
                 RenderPipelineManager.endCameraRendering+=After;
+                launchDirect=asyncMode && Config.GetBool("autoStartDirect",false);
                 started=true;
                 Log.Info("独立画面已就绪，请在 OBS 浏览器源选择 viewer.html。目标 "+outWidth+"px @ "+fps+" FPS，UI 模式 = "+filter.Mode);
             }
@@ -158,9 +161,28 @@ namespace AstralCleanFeed
             dest.enabled=true;
         }
 
+        private void StartDirect()
+        {
+            var path=System.IO.Path.Combine(SdkPath.GetModDirectory("AstralCleanFeed"),"Direct.exe");
+            if(!System.IO.File.Exists(path)){Log.Warn("未找到同目录 Direct.exe，保留浏览器模式");return;}
+            // The Windows player retains Unity's file URI handler.
+            // Only the bundled companion is eligible, never a URL from config.
+            var file=new Uri(System.IO.Path.GetFullPath(path));
+            if(!file.IsFile || file.IsUnc)return;
+            UnityEngine.Application.OpenURL(file.AbsoluteUri);
+            Log.Info("已请求系统打开配套 Direct.exe");
+        }
+
         public override void OnLateUpdate()
         {
             if(!started)return;
+            // Start once after the loader finishes initialization, never on a render callback.
+            if(launchDirect)
+            {
+                launchDirect=false;
+                try { StartDirect(); }
+                catch(Exception e){Log.Warn("无法自动启动 Direct，可手动启动。"+e.GetType().Name+" "+e.Message);}
+            }
             try
             {
                 Restore();

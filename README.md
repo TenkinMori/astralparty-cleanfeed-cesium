@@ -12,6 +12,15 @@ Windows / CesiumLoader SDK 4.1.11 / OBS 浏览器源
 
 original 和 privacy 也会过滤战斗胜率助手的棋盘攻防标签、悬停详情及对战击杀率、击倒奖励和防闪建议，并隐藏 Esc 中的玩家行为统计、结算自动点赞面板和自动点赞模组的点赞按钮。
 
+## 0.9.1 可选的 Direct 自动启动
+
+Windows 下可以将配套 Direct.exe 放到 AstralCleanFeed.dll 旁边，在 config.json 中设置 `"autoStartDirect": true` 并保持异步回读开启，重启游戏生效。只使用可信安装包中的程序。新装默认关闭此功能。游戏初始化后会尝试启动一次独立进程，无需 Windows 登录启动项。按 Ctrl+Alt+F9 可退出本次接收。
+
+OBS 的游戏采集选择捕获特定窗口，选 [Direct.exe] Astral Clean Feed Direct。首次连接可能要等几秒。请不要让浏览器源或其他接收器同时占用连接。直接捕获游戏主窗口仍会显示本地 Mod UI。
+
+在 Visual Studio x64 Native Tools 命令行进入 Direct 目录，运行 build.cmd 构建接收器。
+
+
 ## 1440p 高刷实验
 
 游戏画幅为 16∶9 时，可退出游戏后在 config.json 里更新以下字段，保留其他配置。
