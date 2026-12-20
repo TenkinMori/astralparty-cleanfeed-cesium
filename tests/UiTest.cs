@@ -5,7 +5,7 @@ using FairyGUI;
 using UI;
 namespace FairyGUI
 {
- public class GObject { public object packageItem; public string name; public int sortingOrder; public bool visible=true,onStage=true,isDisposed=false; }
+ public class GObject { public object packageItem; public string name; public bool touchable; public int sortingOrder; public bool visible=true,onStage=true,isDisposed=false; }
  public class GGraph:GObject {}
  public class GTextField:GObject { public bool UBBEnabled; public string text; }
  public class GComponent:GObject {
@@ -47,8 +47,15 @@ static class UiTest
   var thanks=new GComponent{name="__CesiumAutoThanks_EscPanel"};
   var like=new GComponent{name="__CesiumAutoThanks_HeroLikeBtn"};
   root.children.Add(new GComponent{children={stats,thanks,like,new GObject{name="btn_Setting"},new GObject{name="emoji"}}});
-  Check("original",stats,thanks,like,badge,tip,leaf,mod,custom);
-  Check("privacy",stats,thanks,like,badge,tip,leaf,mod,custom,room.txt_RoomId,room.txtField_PSW,chat,uid);
+  const string oddsText="[size=40]击杀 [color=#FF5555]8.3%[/color][/size]（目标防御）\n预计伤害 1\n击倒奖励 +6 星币\n已计入实际牌点";
+  var odds=new GTextField{sortingOrder=9000,UBBEnabled=true,text=oddsText};
+  var defense=new GTextField{sortingOrder=9000,text="该闪避"};
+  root.children.Add(new GComponent{children={odds,defense,
+   new GTextField{text=oddsText},new GTextField{sortingOrder=9000,text="击杀"},
+   new GTextField{sortingOrder=9000,text=oddsText,packageItem=new object()},
+   new GTextField{sortingOrder=9000,text=oddsText,touchable=true}}});
+  Check("original",odds,defense,stats,thanks,like,badge,tip,leaf,mod,custom);
+  Check("privacy",odds,defense,stats,thanks,like,badge,tip,leaf,mod,custom,room.txt_RoomId,room.txtField_PSW,chat,uid);
   Check("clean");Check("invalid");
   Console.Error.WriteLine("UI tests passed");
  }

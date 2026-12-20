@@ -53,11 +53,24 @@ namespace AstralCleanFeed
                 || (box.sortingOrder==30000 && text.Contains("[color=#5AA9FF]攻击 ") &&
                     text.Contains("[color=#6DE0A2]防御 ") && text.Contains("[color=#FFCF66]生命 "));
         }
+        // CombatOdds creates a single unnamed GTextField through reflection.
+        // UBB may be disabled when the game's rich text support is unavailable.
+        private static bool IsFightOdds(GObject node)
+        {
+            if(node.sortingOrder!=9000 || !(node is GTextField label) ||
+               node.packageItem!=null || node.touchable || !string.IsNullOrEmpty(node.name))return false;
+            string s=label.text;
+            return !string.IsNullOrEmpty(s) && (
+                (s.Contains("击杀") && (s.Contains("目标防御") || s.Contains("预计伤害"))) ||
+                s.Contains("已计入实际牌点") || s.Contains("击倒奖励") ||
+                s.Contains("该防御") || s.Contains("该闪避") || s.Contains("必闪") ||
+                s.Contains("防闪都行") || s.Contains("等对方投骰"));
+        }
         private void Visit(GObject node,int depth)
         {
             if(node==null || node.isDisposed || !node.visible || (depth==0 && !node.onStage))return;
             if(++walked>18000 || depth>90)throw new InvalidOperationException("UI hierarchy limit");
-            if(depth>0 && ((!string.IsNullOrEmpty(node.name) && names.Contains(node.name)) || (Auto!=null && Auto.Contains(node))))
+            if(depth>0 && ((!string.IsNullOrEmpty(node.name) && names.Contains(node.name)) || IsFightOdds(node) || (Auto!=null && Auto.Contains(node))))
             {
                 hide(node);
                 return;

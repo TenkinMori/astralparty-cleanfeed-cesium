@@ -1,1 +1,1 @@
-{"id":"AstralCleanFeed","name":"吉星派对 · 独立直播画面","version":"0.8.0","author":"TenkinMori","description":"通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。","permissions":553,"sdkVersion":"4.1.11","dependencies":[],"platforms":["windows"]}
+{"id":"AstralCleanFeed","name":"吉星派对 · 独立直播画面","version":"0.8.1","author":"TenkinMori","description":"通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。","permissions":553,"sdkVersion":"4.1.11","dependencies":[],"platforms":["windows"]}
