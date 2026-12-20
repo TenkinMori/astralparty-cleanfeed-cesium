@@ -8,6 +8,7 @@ namespace AstralCleanFeed
     internal sealed class SceneCopy : ScriptableRenderPass
     {
         internal Camera Source;
+        internal bool Background;
         internal RenderTexture Destination;
         internal int Requested = -1, Completed = -1;
         internal string Error;
@@ -25,7 +26,8 @@ namespace AstralCleanFeed
                 if(depth==null) {Error="No depth target";return;}
                 using(var cmd=new CommandBuffer())
                 {
-                    cmd.Blit(handle.rt,Destination);
+                    if(Background)cmd.Blit(Destination,handle.rt);
+                    else cmd.Blit(handle.rt,Destination);
                     cmd.SetRenderTarget(handle.nameID,depth.nameID);
                     context.ExecuteCommandBuffer(cmd);
                 }

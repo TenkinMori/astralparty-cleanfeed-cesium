@@ -11,7 +11,7 @@ using FairyGUI;
 using UI;
 using Object=UnityEngine.Object;
 
-[assembly: ModManifest("吉星派对 · 独立直播画面","0.7.0","TenkinMori","通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。",
+[assembly: ModManifest("吉星派对 · 独立直播画面","0.8.0","TenkinMori","通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。",
  Permissions=ModPermission.ReadGameState|ModPermission.FileWrite|ModPermission.Camera|ModPermission.Network,
  SdkVersion="4.1.11",Platforms=ModPlatform.Windows)]
 namespace AstralCleanFeed
@@ -23,7 +23,7 @@ namespace AstralCleanFeed
     public sealed class FeedMod : ModBase
     {
         public override string Name=>"吉星派对 · 独立直播画面";
-        public override string Version=>"0.7.0";
+        public override string Version=>"0.8.0";
         public override string Author=>"TenkinMori";
         public override string Description=>"通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。";
         private LocalFeed feed;
@@ -32,7 +32,12 @@ namespace AstralCleanFeed
         private float oldest;
         private string asyncError;
         private Camera scene,hud;
-        private SceneCopy copy;
+        private SceneCopy copy,background;
+        private RenderTexture world;
+        private Camera cachedCamera;
+        private int cachedFrame=-1;
+        private bool composing,composedReported;
+        private int compositeErrors;
         private bool reuse,waiting,copyReported;
         private int missed;
         private Camera expectedUI;
@@ -41,7 +46,7 @@ namespace AstralCleanFeed
         private bool selective,armed,valid,sceneDone,hudStarted,hudDone,started,reported;
         private int uiMask,frameId,errors;
         private UiFilter filter;
-        private float next, interval;
+        private float next, interval,lastCapture;
         private string lastMode;
         private int frames;
         private float sampleStart;
@@ -72,7 +77,7 @@ namespace AstralCleanFeed
                 selective=filter.Mode!="clean";
                 if(selective && Config.GetBool("autoDetectModUI",true))
                     filter.Auto=new ModWidgets(Config.GetString("skipAutoModIds",""),s=>Log.Info(s));
-                reuse=!selective && Config.GetBool("reuseScene",true);
+                reuse=Config.GetBool("reuseScene",true);
                 outWidth=Mathf.Clamp(Config.GetInt("width",1280),480,1920)&~1;
                 interval=1f/Mathf.Clamp(Config.GetInt("fps",30),5,60);
                 quality=Mathf.Clamp(Config.GetInt("jpegQuality",85),50,95);
@@ -163,9 +168,14 @@ namespace AstralCleanFeed
                     waiting=false;
                     if(copy.Completed==frameId && feed.Wanted)
                     {
-                        ReadBack();
+                        if(selective)
+                        {
+                            cachedCamera=copy.Source;
+                            cachedFrame=frameId;
+                        }
+                        else ReadBack();
                         missed=0;
-                        if(!copyReported) { Log.Info("Cesium 单次渲染已出帧"); copyReported=true; }
+                        if(!selective && !copyReported) { Log.Info("Cesium 单次渲染已出帧"); copyReported=true; }
                     }
                     else if(feed.Wanted && ++missed>=3)
                     {
@@ -178,13 +188,31 @@ namespace AstralCleanFeed
                 if(armed)
                 {
                     Disable();
+                    if(composing)
+                    {
+                        composing=false;
+                        if(background.Completed!=frameId || !sceneDone || !hudDone || !valid)
+                        {
+                            valid=false;
+                            if(++compositeErrors>=3)
+                            {
+                                reuse=false;
+                                Log.Warn("场景合成失败，回退独立相机。"+background.Error);
+                            }
+                        }
+                        else
+                        {
+                            compositeErrors=0;
+                            if(!composedReported){Log.Info("场景复用与过滤 HUD 合成成功");composedReported=true;}
+                        }
+                    }
                     if(valid && sceneDone && (!selective || hudDone) && feed.Wanted) ReadBack();
                     else if(feed.Wanted) {feed.Set(null);if(errors++<3)Log.Warn("相机回调不完整，已丢弃本帧。");}
                 }
                 float now=Time.realtimeSinceStartup;
-                if(!feed.Wanted || now<next || (asyncMode && pending>=3))return;
+                if(!feed.Wanted || now+0.0005f<next || (asyncMode && pending>=3))return;
                 // Keep the deadline on its original cadence despite game-frame jitter.
-                next=now-next>=interval ? now+interval : next+interval;
+                next=now-next>=interval ? now : next+interval;
                 filter.Auto?.Refresh(now);
                 var ui=StageCamera.main;
                 var src=FeedCamera.Select(ui,out var mode);
@@ -200,6 +228,7 @@ namespace AstralCleanFeed
                 if(src==null || (selective && (ui==null || !ui.isActiveAndEnabled)))
                 {feed.Set(null);return;}
                 int h=Mathf.Clamp(Mathf.RoundToInt(outWidth/Mathf.Max(.1f,src.aspect)),240,1440)&~1;
+                bool compose=false;
                 if(reuse && ui!=null && ui.isActiveAndEnabled && (src.cullingMask & uiMask)==0)
                 {
                     try
@@ -208,21 +237,47 @@ namespace AstralCleanFeed
                         if(cameraData!=null && cameraData.renderType==CameraRenderType.Base &&
                            cameraData.cameraStack!=null && cameraData.cameraStack.Contains(ui))
                         {
-                            Ensure(h,false);
+                            Ensure(h,selective);
+                            if(selective)
+                            {
+                                if(world==null || !world.IsCreated())
+                                {
+                                    cachedFrame=-1;
+                                    if(world!=null)Object.Destroy(world);
+                                    world=new RenderTexture(outWidth,h,0,RenderTextureFormat.ARGB32);
+                                    world.Create();
+                                    if(!world.IsCreated())throw new InvalidOperationException("场景缓存创建失败");
+                                }
+                                if(background==null)background=new SceneCopy{Background=true};
+                                // Offscreen cameras may precede the game camera in URP.
+                                compose=cachedCamera==src && cachedFrame>=0 &&
+                                    Time.frameCount-cachedFrame<=3 && now-lastCapture<0.08f;
+                                lastCapture=now;
+                            }
                             if(copy==null)copy=new SceneCopy();
                             copy.Error=null;
                             copy.Source=src;
-                            copy.Destination=output;
+                            copy.Destination=selective?world:output;
                             expectedUI=ui;
                             frameId=copy.Requested=Time.frameCount;
                             waiting=true;
-                            return;
+                            if(!selective)return;
                         }
                     }
                     catch(Exception e) { reuse=false; Warn(e); }
                 }
                 Ensure(h,true);
                 Copy(scene,src,false);
+                composing=compose;
+                if(compose)
+                {
+                    scene.cullingMask=0;
+                    scene.clearFlags=CameraClearFlags.SolidColor;
+                    background.Source=scene;
+                    background.Destination=world;
+                    background.Error=null;
+                    background.Requested=Time.frameCount;
+                }
                 if(selective) Copy(hud,ui,true);
                 valid=true;
                 sceneDone=hudStarted=hudDone=false;
@@ -253,6 +308,11 @@ namespace AstralCleanFeed
             if(hidden.Count>0) {valid=false;Restore();}
             if(!armed)return;
             if(cam==scene && ((cam.cullingMask & uiMask)!=0 || cam.targetTexture!=output))valid=false;
+            if(composing && cam==scene && valid)
+            {
+                try {cam.GetComponent<UniversalAdditionalCameraData>().scriptableRenderer.EnqueuePass(background);}
+                catch(Exception e){valid=false;background.Error=e.Message;}
+            }
             if(!selective || cam!=hud)return;
             try
             {
@@ -382,6 +442,11 @@ namespace AstralCleanFeed
             Disable();
             if(scene!=null) {scene.targetTexture=null;Object.Destroy(scene.gameObject);}
             if(hud!=null) {hud.targetTexture=null;Object.Destroy(hud.gameObject);}
+            cachedFrame=-1;
+            cachedCamera=null;
+            composing=false;
+            if(background!=null){background.Source=null;background.Destination=null;background.Requested=-1;}
+            if(world!=null){world.Release();Object.Destroy(world);world=null;}
             if(cpu!=null)Object.Destroy(cpu);
             if(output!=null) {output.Release();Object.Destroy(output);}
             scene=hud=null; output=null;cpu=null;

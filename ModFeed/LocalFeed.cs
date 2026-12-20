@@ -184,14 +184,14 @@ async function start(){
  const period=1000/60;
  function paint(t){
   if(id!==epoch||failed)return;
-  if(q.length && (ready||q.length>=3||t-baseTime>=40)){
+  if(q.length && (ready||q.length>=2||t-baseTime>=30)){
    if(!ready){ready=true;next=t;}
    if(t+1>=next){
     const f=q.shift();
     try{render(f.buf,f.w,f.h);}catch(e){failed=true;controller?.abort();return;}
     free.push(f.buf);lastPaint=t;
-    next=t-next>period? t+period:next+period;
-    if(!q.length)ready=false;
+    next=t-next>period? t:next+period;
+    // Retain cadence through brief underruns.
    }
   }else if(!q.length && t-lastPaint>48)ready=false;
   requestAnimationFrame(paint);
