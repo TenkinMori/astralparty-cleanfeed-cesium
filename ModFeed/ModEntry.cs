@@ -11,7 +11,7 @@ using FairyGUI;
 using UI;
 using Object=UnityEngine.Object;
 
-[assembly: ModManifest("吉星派对 · 独立直播画面","0.8.1","TenkinMori","通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。",
+[assembly: ModManifest("吉星派对 · 独立直播画面","0.9.0","TenkinMori","通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。",
  Permissions=ModPermission.ReadGameState|ModPermission.FileWrite|ModPermission.Camera|ModPermission.Network,
  SdkVersion="4.1.11",Platforms=ModPlatform.Windows)]
 namespace AstralCleanFeed
@@ -23,11 +23,11 @@ namespace AstralCleanFeed
     public sealed class FeedMod : ModBase
     {
         public override string Name=>"吉星派对 · 独立直播画面";
-        public override string Version=>"0.8.1";
+        public override string Version=>"0.9.0";
         public override string Author=>"TenkinMori";
         public override string Description=>"通过独立 URP 相机输出本机 OBS 浏览器源。实验版，请先试录。";
         private LocalFeed feed;
-        private bool asyncMode,flipY,confirmed;
+        private bool rgb565,asyncMode,flipY,confirmed;
         private int generation,pending,submitted,delivered;
         private float oldest;
         private string asyncError;
@@ -68,6 +68,7 @@ namespace AstralCleanFeed
                 Config.SetDefault("skipAutoModIds","");
                 Config.SetDefault("width",1280);
                 Config.SetDefault("fps",30);
+                Config.SetDefault("rgb565",false);
                 Config.SetDefault("jpegQuality",85);
                 Config.SaveIfDirty();
                 flipY=Config.GetBool("flipY",false);
@@ -78,18 +79,20 @@ namespace AstralCleanFeed
                 if(selective && Config.GetBool("autoDetectModUI",true))
                     filter.Auto=new ModWidgets(Config.GetString("skipAutoModIds",""),s=>Log.Info(s));
                 reuse=Config.GetBool("reuseScene",true);
-                outWidth=Mathf.Clamp(Config.GetInt("width",1280),480,1920)&~1;
-                interval=1f/Mathf.Clamp(Config.GetInt("fps",30),5,60);
+                outWidth=Mathf.Clamp(Config.GetInt("width",1280),480,2560)&~1;
+                int fps=Mathf.Clamp(Config.GetInt("fps",30),5,144);
+                rgb565=asyncMode && Config.GetBool("rgb565",false);
+                interval=1f/(asyncMode?fps:Math.Min(30,fps));
                 quality=Mathf.Clamp(Config.GetInt("jpegQuality",85),50,95);
                 int ui=LayerMask.NameToLayer("UI");
                 if(ui<0)throw new InvalidOperationException("找不到 UI 图层");
                 uiMask=1<<ui;
                 feed=new LocalFeed(SdkPath.GetModDirectory("AstralCleanFeed"));
-                feed.Start(asyncMode && Config.GetBool("webGLStream",true));
+                feed.Start(asyncMode && Config.GetBool("webGLStream",true),fps);
                 RenderPipelineManager.beginCameraRendering+=Before;
                 RenderPipelineManager.endCameraRendering+=After;
                 started=true;
-                Log.Info("独立画面已就绪，请在 OBS 浏览器源选择 viewer.html。UI 模式 = "+filter.Mode);
+                Log.Info("独立画面已就绪，请在 OBS 浏览器源选择 viewer.html。目标 "+outWidth+"px @ "+fps+" FPS，UI 模式 = "+filter.Mode);
             }
             catch(Exception e) { Warn(e); OnUnload(); }
         }
@@ -125,7 +128,7 @@ namespace AstralCleanFeed
                 output=new RenderTexture(outWidth,height,24,RenderTextureFormat.ARGB32);
                 output.Create();
                 if(!output.IsCreated())throw new InvalidOperationException("无法创建直播纹理");
-                cpu=new Texture2D(outWidth,height,TextureFormat.RGB24,false);
+                // Allocate the CPU texture only for JPEG fallback.
             }
             if(clone && scene==null)
             {
@@ -210,7 +213,7 @@ namespace AstralCleanFeed
                     else if(feed.Wanted) {feed.Set(null);if(errors++<3)Log.Warn("相机回调不完整，已丢弃本帧。");}
                 }
                 float now=Time.realtimeSinceStartup;
-                if(!feed.Wanted || now+0.0005f<next || (asyncMode && pending>=3))return;
+                if(!feed.Wanted || now+0.00035f<next || (asyncMode && (pending>=3 || feed.Backlogged)))return;
                 // Keep the deadline on its original cadence despite game-frame jitter.
                 next=now-next>=interval ? now : next+interval;
                 filter.Auto?.Refresh(now);
@@ -366,7 +369,16 @@ namespace AstralCleanFeed
         }
         private void FallBack(string reason)
         {
+            if(rgb565)
+            {
+                rgb565=false;
+                confirmed=false;
+                Invalidate();
+                Log.Warn("RGB565 不可用，恢复 BGRA32。"+reason);
+                return;
+            }
             asyncMode=false;
+            interval=Math.Max(interval,1f/30);
             Invalidate();
             Log.Warn("异步回读不可用，回退 JPEG。"+reason);
         }
@@ -376,23 +388,23 @@ namespace AstralCleanFeed
             if(pending++==0)oldest=Time.realtimeSinceStartup;
             using(var cmd=new CommandBuffer())
             {
-                cmd.RequestAsyncReadback(output,0,TextureFormat.BGRA32,request=>
+                cmd.RequestAsyncReadback(output,0,rgb565?TextureFormat.RGB565:TextureFormat.BGRA32,request=>
                 {
                     if(!started || generation!=version)return;
                     pending--;
                     try
                     {
                         if(request.hasError || !request.done) {asyncError="GPU readback failed";return;}
-                        if(id<=delivered || !feed.Wanted)return;
+                        if(id<=delivered || !feed.Wanted || feed.Backlogged)return;
                         var src=request.GetData<byte>();
-                        if(src.Length!=w*h*4) {asyncError="unexpected pixel stride";return;}
+                        if(src.Length!=w*h*(rgb565?2:4)) {asyncError="unexpected pixel stride";return;}
                         var bytes=feed.Acquire(src.Length);
                         if(bytes==null)return;
                         src.CopyTo(bytes);
-                        feed.Set(bytes,w,flipY?-h:h);
+                        feed.Set(bytes,rgb565?-w:w,flipY?-h:h);
                         delivered=id;
                         oldest=Time.realtimeSinceStartup;
-                        if(!confirmed) {confirmed=true;Log.Info("异步 BGRA 回读成功，已跳过 JPEG 编码");}
+                        if(!confirmed) {confirmed=true;Log.Info(rgb565?"异步 RGB565 回读成功":"异步 BGRA 回读成功，已跳过 JPEG 编码");}
                         Record();
                     }
                     catch(Exception ex){asyncError=ex.GetType().Name+" "+ex.Message;}
@@ -404,9 +416,11 @@ namespace AstralCleanFeed
         {
             if(asyncMode)
             {
+                if(feed.Backlogged)return;
                 try {QueueRead();return;}
-                catch(Exception ex){FallBack(ex.GetType().Name+" "+ex.Message);}
+                catch(Exception ex){FallBack(ex.GetType().Name+" "+ex.Message);if(asyncMode)return;}
             }
+            if(cpu==null)cpu=new Texture2D(output.width,output.height,TextureFormat.RGB24,false);
             var old=RenderTexture.active;
             try
             {

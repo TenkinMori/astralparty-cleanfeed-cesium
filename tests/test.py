@@ -49,6 +49,10 @@ try:
    print(cmd,top,bot,p.evaluate("feedStats"))
    assert p.evaluate("feedStats.mode")=="webgl"
    assert (top,bot)==(((0,0,255),(255,0,0)) if cmd=="raw" else ((255,0,0),(0,0,255)))
+  send("packed");p.wait_for_timeout(350)
+  packed=Image.open(io.BytesIO(p.screenshot())).convert("RGB")
+  assert packed.getpixel((640,100))==(0,0,255) and packed.getpixel((640,620))==(255,0,0)
+  print("PASS RGB565",p.evaluate("feedStats.mode"))
   send("clear");p.wait_for_timeout(1200)
   assert pixel()==(13,17,32)
   send("full");p.wait_for_timeout(180)
@@ -59,6 +63,26 @@ try:
   for i in range(240):
    send("full");time.sleep(max(0,start+(i+1)/60-time.monotonic()))
   print('1080p 4s',p.evaluate("feedStats.draws")-before,'refresh',p.evaluate("window.n"),p.evaluate("feedStats"))
+  p.set_viewport_size({"width":2560,"height":1440})
+  send("qhd");p.wait_for_timeout(400)
+  assert p.evaluate("[feedStats.width,feedStats.height]")==[2560,1440]
+  before=p.evaluate("[feedStats.received,feedStats.draws]")
+  start=time.monotonic()
+  for i in range(432):
+   send("qhd");time.sleep(max(0,start+(i+1)/144-time.monotonic()))
+  after=p.evaluate("[feedStats.received,feedStats.draws]")
+  print("1440p target 144, received and displayed FPS",[(y-x)/3 for x,y in zip(before,after)])
+  assert after[1]>before[1]
+  send("qhd16");p.wait_for_timeout(400)
+  assert p.evaluate("[feedStats.width,feedStats.height]")==[2560,1440]
+  before=p.evaluate("[feedStats.received,feedStats.draws]")
+  start=time.monotonic()
+  for i in range(432):
+   send("qhd16");time.sleep(max(0,start+(i+1)/144-time.monotonic()))
+  after=p.evaluate("[feedStats.received,feedStats.draws]")
+  print("1440p RGB565 target 144, received and displayed FPS",[(y-x)/3 for x,y in zip(before,after)])
+  assert after[1]>before[1]
+  p.set_viewport_size({"width":1280,"height":720})
   send("frame");p.wait_for_timeout(750)
   assert p.evaluate("feedStats.mode")=="legacy" and pixel()[1]>150
   print("PASS fallback")
@@ -77,6 +101,10 @@ try:
   p.wait_for_timeout(220);send("reverse");p.wait_for_timeout(280)
   assert p.evaluate("feedStats.mode")=="stream2d"
   assert Image.open(io.BytesIO(p.screenshot())).convert("RGB").getpixel((640,100))==(255,0,0)
+  send("packed");p.wait_for_timeout(350)
+  packed=Image.open(io.BytesIO(p.screenshot())).convert("RGB")
+  assert packed.getpixel((640,100))==(0,0,255) and packed.getpixel((640,620))==(255,0,0)
+  print("PASS RGB565",p.evaluate("feedStats.mode"))
   p.keyboard.press("F8");p.wait_for_timeout(180)
   assert p.evaluate("badge.style.display")=="block"
   print("PASS Canvas2D stream, abort/reconnect, F8")
